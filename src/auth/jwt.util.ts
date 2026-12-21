@@ -4,7 +4,7 @@ import {
   scryptSync,
   timingSafeEqual,
 } from 'node:crypto';
-import { JWT_EXPIRES_IN_SECONDS, JWT_SECRET } from './auth.constants.js';
+import { getJwtSecret, JWT_EXPIRES_IN_SECONDS } from './auth.constants.js';
 
 export interface JwtPayload {
   sub: string;
@@ -58,7 +58,7 @@ export function signJwt(
     JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
   );
   const payloadSegment = base64UrlEncode(JSON.stringify(fullPayload));
-  const signature = createHmac('sha256', JWT_SECRET)
+  const signature = createHmac('sha256', getJwtSecret())
     .update(`${headerSegment}.${payloadSegment}`)
     .digest();
   const signatureSegment = base64UrlEncode(signature);
@@ -71,7 +71,7 @@ export function verifyJwt(token: string): JwtPayload | null {
     if (parts.length !== 3) return null;
     const [headerSegment, payloadSegment, signatureSegment] = parts;
     const expectedSig = base64UrlEncode(
-      createHmac('sha256', JWT_SECRET)
+      createHmac('sha256', getJwtSecret())
         .update(`${headerSegment}.${payloadSegment}`)
         .digest(),
     );

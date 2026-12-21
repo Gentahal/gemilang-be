@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { TaskPriority as PrismaTaskPriority, TaskStatus as PrismaTaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GenerateTasksDto } from './dto/ai.dto.js';
@@ -27,6 +27,8 @@ const VALID_PRIORITIES = new Set<string>(Object.values(TaskPriority));
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   private normalizePriority(raw?: string): TaskPriority {
@@ -77,14 +79,22 @@ export class AiService {
         },
       );
 
-      if (!response.ok) return null;
+      if (!response.ok) {
+        this.logger.warn(`Groq API responded with HTTP ${response.status}`);
+        return null;
+      }
       const data = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
       const content = data.choices?.[0]?.message?.content;
       if (!content) return null;
       return JSON.parse(content) as T;
-    } catch {
+    } catch (err) {
+      this.logger.warn(
+        `Groq API call failed, falling back to smart-planner: ${
+          err instanceof Error ? err.message : 'unknown error'
+        }`,
+      );
       return null;
     }
   }
