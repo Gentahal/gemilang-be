@@ -39,6 +39,7 @@ export class AuthController {
   }
 
   @Get('users')
+  @UseGuards(JwtAuthGuard)
   listUsers() {
     return this.authService.listUsers();
   }

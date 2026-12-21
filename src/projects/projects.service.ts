@@ -94,6 +94,7 @@ export class ProjectsService {
       status: domainStatus,
       deadline: project.deadline,
       ownerId: project.ownerId,
+      ownerName: project.ownerName || project.ownerId,
       taskCount,
       completedTaskCount,
       progress: this.computeProgress(
@@ -107,22 +108,29 @@ export class ProjectsService {
   }
 
   async create(
+    userId: string,
     createProjectDto: CreateProjectDto,
-    actor?: string,
+    actorName?: string,
   ): Promise<Project> {
     const trimmedName = createProjectDto.name.trim();
-    const isDuplicate = await this.prisma.project.findUnique({
-      where: { name: trimmedName },
+    const isDuplicate = await this.prisma.project.findFirst({
+      where: { ownerId: userId, name: trimmedName },
     });
     if (isDuplicate) {
       throw new ConflictException(
-        `Project dengan nama "${trimmedName}" sudah ada.`,
+        `Project dengan nama "${trimmedName}" sudah ada di akun Anda.`,
       );
     }
 
     const prismaStatus =
       this.mapToPrismaStatus(createProjectDto.status) ??
       PrismaProjectStatus.PLANNING;
+
+    const resolvedOwnerName =
+      createProjectDto.ownerName?.trim() ||
+      createProjectDto.ownerId?.trim() ||
+      actorName?.trim() ||
+      'Tim Gemilang';
 
     const created = await this.prisma.project.create({
       data: {
@@ -132,8 +140,8 @@ export class ProjectsService {
         deadline: createProjectDto.deadline
           ? new Date(createProjectDto.deadline)
           : null,
-        ownerId:
-          createProjectDto.ownerId?.trim() || actor?.trim() || 'Tim Gemilang',
+        ownerId: userId,
+        ownerName: resolvedOwnerName,
       },
       include: {
         tasks: { select: { status: true } },
@@ -141,8 +149,9 @@ export class ProjectsService {
     });
 
     await this.activities?.record({
+      ownerId: userId,
       projectId: created.id,
-      actor: actor || created.ownerId,
+      actor: actorName || resolvedOwnerName,
       action: 'project.created',
       target: created.name,
       detail: `Status awal: ${this.mapToDomainStatus(created.status)}`,
@@ -152,6 +161,7 @@ export class ProjectsService {
   }
 
   async findAll(
+    userId: string,
     status?: ProjectStatus,
     search?: string,
     sort?: string,
@@ -168,12 +178,13 @@ export class ProjectsService {
 
     const projects = await this.prisma.project.findMany({
       where: {
+        ownerId: userId,
         status: prismaStatus,
         OR: trimmedSearch
           ? [
               { name: { contains: trimmedSearch, mode: 'insensitive' } },
               { description: { contains: trimmedSearch, mode: 'insensitive' } },
-              { ownerId: { contains: trimmedSearch, mode: 'insensitive' } },
+              { ownerName: { contains: trimmedSearch, mode: 'insensitive' } },
             ]
           : undefined,
       },
@@ -186,9 +197,9 @@ export class ProjectsService {
     return projects.map((p) => this.formatProject(p));
   }
 
-  async findOne(id: string): Promise<Project> {
-    const project = await this.prisma.project.findUnique({
-      where: { id },
+  async findOne(userId: string, id: string): Promise<Project> {
+    const project = await this.prisma.project.findFirst({
+      where: { id, ownerId: userId },
       include: {
         tasks: { select: { status: true } },
       },
@@ -200,28 +211,36 @@ export class ProjectsService {
   }
 
   async update(
+    userId: string,
     id: string,
     updateProjectDto: UpdateProjectDto,
-    actor?: string,
+    actorName?: string,
   ): Promise<Project> {
-    const existing = await this.findOne(id);
+    const existing = await this.findOne(userId, id);
     const trimmedName = updateProjectDto.name?.trim();
 
     if (trimmedName) {
       const duplicate = await this.prisma.project.findFirst({
         where: {
+          ownerId: userId,
           name: trimmedName,
           NOT: { id },
         },
       });
       if (duplicate) {
         throw new ConflictException(
-          `Project dengan nama "${trimmedName}" sudah ada.`,
+          `Project dengan nama "${trimmedName}" sudah ada di akun Anda.`,
         );
       }
     }
 
     const prismaStatus = this.mapToPrismaStatus(updateProjectDto.status);
+    const nextOwnerName =
+      updateProjectDto.ownerName !== undefined
+        ? updateProjectDto.ownerName.trim()
+        : updateProjectDto.ownerId !== undefined
+          ? updateProjectDto.ownerId.trim()
+          : undefined;
 
     const updated = await this.prisma.project.update({
       where: { id },
@@ -238,7 +257,7 @@ export class ProjectsService {
               ? new Date(updateProjectDto.deadline)
               : null
             : undefined,
-        ownerId: updateProjectDto.ownerId?.trim(),
+        ownerName: nextOwnerName,
       },
       include: {
         tasks: { select: { status: true } },
@@ -247,8 +266,9 @@ export class ProjectsService {
 
     const formatted = this.formatProject(updated);
     await this.activities?.record({
+      ownerId: userId,
       projectId: updated.id,
-      actor,
+      actor: actorName || formatted.ownerName,
       action:
         updateProjectDto.status && updateProjectDto.status !== existing.status
           ? 'project.status_changed'
@@ -263,9 +283,13 @@ export class ProjectsService {
     return formatted;
   }
 
-  async remove(id: string, actor?: string): Promise<Project> {
-    const project = await this.prisma.project.findUnique({
-      where: { id },
+  async remove(
+    userId: string,
+    id: string,
+    actorName?: string,
+  ): Promise<Project> {
+    const project = await this.prisma.project.findFirst({
+      where: { id, ownerId: userId },
     });
     if (!project) {
       throw new NotFoundException(
@@ -278,8 +302,9 @@ export class ProjectsService {
     });
 
     await this.activities?.record({
+      ownerId: userId,
       projectId: null,
-      actor,
+      actor: actorName || project.ownerName,
       action: 'project.deleted',
       target: project.name,
       detail: 'Proyek dihapus permanen',
@@ -288,15 +313,17 @@ export class ProjectsService {
     return this.formatProject(deleted);
   }
 
-  async getStats() {
+  async getStats(userId: string) {
     const [totalProjects, byStatus, tasks] = await Promise.all([
-      this.prisma.project.count(),
+      this.prisma.project.count({ where: { ownerId: userId } }),
       this.prisma.project.groupBy({
         by: ['status'],
+        where: { ownerId: userId },
         _count: { _all: true },
       }),
       this.prisma.task
         ? this.prisma.task.findMany({
+            where: { project: { ownerId: userId } },
             select: { status: true, dueDate: true, priority: true },
           })
         : Promise.resolve([]),

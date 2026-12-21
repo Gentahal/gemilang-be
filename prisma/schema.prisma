@@ -50,17 +50,20 @@ model User {
 
 model Project {
   id          String        @id @default(uuid())
-  name        String        @unique
+  name        String
   description String        @default("")
   status      ProjectStatus @default(PLANNING)
   deadline    DateTime?
   ownerId     String
+  ownerName   String        @default("")
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   tasks      Task[]
   activities ActivityLog[]
 
+  @@unique([ownerId, name])
+  @@index([ownerId])
   @@map("projects")
 }
 
@@ -85,6 +88,7 @@ model Task {
 
 model ActivityLog {
   id        String   @id @default(uuid())
+  ownerId   String?
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   actor     String   @default("Tim Gemilang")
@@ -93,6 +97,7 @@ model ActivityLog {
   detail    String   @default("")
   createdAt DateTime @default(now())
 
+  @@index([ownerId])
   @@index([projectId])
   @@index([createdAt(sort: Desc)])
   @@map("activity_logs")

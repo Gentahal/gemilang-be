@@ -27,4 +27,8 @@ export class CreateProjectDto {
   @IsString()
   @IsOptional()
   ownerId?: string;
+
+  @IsString()
+  @IsOptional()
+  ownerName?: string;
 }

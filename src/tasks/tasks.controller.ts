@@ -16,32 +16,44 @@ import {
   CreateTaskDto,
   UpdateTaskDto,
 } from './dto/task.dto.js';
-import { OptionalJwtAuthGuard } from '../auth/auth.guard.js';
+import { JwtAuthGuard } from '../auth/auth.guard.js';
 import type { AuthenticatedRequest } from '../auth/auth.guard.js';
 
 @Controller()
-@UseGuards(OptionalJwtAuthGuard)
+@UseGuards(JwtAuthGuard)
 export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Get('tasks')
   findAll(
+    @Req() req: AuthenticatedRequest,
     @Query('projectId') projectId?: string,
     @Query('status') status?: string,
     @Query('priority') priority?: string,
     @Query('search') search?: string,
   ) {
-    return this.tasksService.findAll({ projectId, status, priority, search });
+    return this.tasksService.findAll(req.user!.sub, {
+      projectId,
+      status,
+      priority,
+      search,
+    });
   }
 
   @Get('projects/:projectId/tasks')
   findByProject(
+    @Req() req: AuthenticatedRequest,
     @Param('projectId') projectId: string,
     @Query('status') status?: string,
     @Query('priority') priority?: string,
     @Query('search') search?: string,
   ) {
-    return this.tasksService.findAll({ projectId, status, priority, search });
+    return this.tasksService.findAll(req.user!.sub, {
+      projectId,
+      status,
+      priority,
+      search,
+    });
   }
 
   @Post('projects/:projectId/tasks')
@@ -50,7 +62,12 @@ export class TasksController {
     @Body() dto: CreateTaskDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.tasksService.create(projectId, dto, req.user?.name);
+    return this.tasksService.create(
+      req.user!.sub,
+      projectId,
+      dto,
+      req.user!.name,
+    );
   }
 
   @Post('projects/:projectId/tasks/bulk')
@@ -59,7 +76,12 @@ export class TasksController {
     @Body() dto: BulkCreateTasksDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.tasksService.bulkCreate(projectId, dto.tasks, req.user?.name);
+    return this.tasksService.bulkCreate(
+      req.user!.sub,
+      projectId,
+      dto.tasks,
+      req.user!.name,
+    );
   }
 
   @Patch('tasks/:id')
@@ -68,11 +90,11 @@ export class TasksController {
     @Body() dto: UpdateTaskDto,
     @Req() req: AuthenticatedRequest,
   ) {
-    return this.tasksService.update(id, dto, req.user?.name);
+    return this.tasksService.update(req.user!.sub, id, dto, req.user!.name);
   }
 
   @Delete('tasks/:id')
   remove(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
-    return this.tasksService.remove(id, req.user?.name);
+    return this.tasksService.remove(req.user!.sub, id, req.user!.name);
   }
 }

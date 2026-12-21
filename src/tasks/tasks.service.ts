@@ -14,7 +14,7 @@ import {
 import { CreateTaskDto, UpdateTaskDto } from './dto/task.dto.js';
 
 type TaskWithProject = PrismaTask & {
-  project?: { id: string; name: string } | null;
+  project?: { id: string; name: string; ownerId?: string } | null;
 };
 
 @Injectable()
@@ -123,18 +123,22 @@ export class TasksService {
     };
   }
 
-  async findAll(filters?: {
-    projectId?: string;
-    status?: string;
-    priority?: string;
-    search?: string;
-  }): Promise<TaskItem[]> {
+  async findAll(
+    userId: string,
+    filters?: {
+      projectId?: string;
+      status?: string;
+      priority?: string;
+      search?: string;
+    },
+  ): Promise<TaskItem[]> {
     const prismaStatus = this.mapToPrismaStatus(filters?.status);
     const prismaPriority = this.mapToPrismaPriority(filters?.priority);
     const search = filters?.search?.trim();
 
     const tasks = await this.prisma.task.findMany({
       where: {
+        project: { ownerId: userId },
         projectId: filters?.projectId || undefined,
         status: prismaStatus,
         priority: prismaPriority,
@@ -156,12 +160,13 @@ export class TasksService {
   }
 
   async create(
+    userId: string,
     projectId: string,
     dto: CreateTaskDto,
     actor?: string,
   ): Promise<TaskItem> {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, ownerId: userId },
     });
     if (!project) {
       throw new NotFoundException(
@@ -187,6 +192,7 @@ export class TasksService {
     });
 
     await this.activities.record({
+      ownerId: userId,
       projectId,
       actor,
       action: 'task.created',
@@ -198,12 +204,13 @@ export class TasksService {
   }
 
   async bulkCreate(
+    userId: string,
     projectId: string,
     tasksDto: CreateTaskDto[],
     actor?: string,
   ): Promise<TaskItem[]> {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, ownerId: userId },
     });
     if (!project) {
       throw new NotFoundException(
@@ -235,6 +242,7 @@ export class TasksService {
     );
 
     await this.activities.record({
+      ownerId: userId,
       projectId,
       actor,
       action: 'task.bulk_created',
@@ -246,12 +254,13 @@ export class TasksService {
   }
 
   async update(
+    userId: string,
     id: string,
     dto: UpdateTaskDto,
     actor?: string,
   ): Promise<TaskItem> {
-    const existing = await this.prisma.task.findUnique({
-      where: { id },
+    const existing = await this.prisma.task.findFirst({
+      where: { id, project: { ownerId: userId } },
       include: { project: { select: { id: true, name: true } } },
     });
     if (!existing) {
@@ -282,6 +291,7 @@ export class TasksService {
 
     const statusChanged = nextStatus && nextStatus !== existing.status;
     await this.activities.record({
+      ownerId: userId,
       projectId: existing.projectId,
       actor,
       action: statusChanged ? 'task.moved' : 'task.updated',
@@ -294,9 +304,13 @@ export class TasksService {
     return this.formatTask(updated);
   }
 
-  async remove(id: string, actor?: string): Promise<TaskItem> {
-    const existing = await this.prisma.task.findUnique({
-      where: { id },
+  async remove(
+    userId: string,
+    id: string,
+    actor?: string,
+  ): Promise<TaskItem> {
+    const existing = await this.prisma.task.findFirst({
+      where: { id, project: { ownerId: userId } },
       include: { project: { select: { id: true, name: true } } },
     });
     if (!existing) {
@@ -309,6 +323,7 @@ export class TasksService {
     });
 
     await this.activities.record({
+      ownerId: userId,
       projectId: existing.projectId,
       actor,
       action: 'task.deleted',

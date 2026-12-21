@@ -141,13 +141,19 @@ export class AiService {
     return templates.slice(0, count);
   }
 
-  async generateTasks(dto: GenerateTasksDto): Promise<GenerateTasksResult> {
+  async generateTasks(
+    dto: GenerateTasksDto,
+    userId?: string,
+  ): Promise<GenerateTasksResult> {
     const count = dto.count ?? 5;
     let existingTitles: string[] = [];
 
     if (dto.projectId) {
       const existingTasks = await this.prisma.task.findMany({
-        where: { projectId: dto.projectId },
+        where: {
+          projectId: dto.projectId,
+          ...(userId ? { project: { ownerId: userId } } : {}),
+        },
         select: { title: true },
         take: 20,
       });
@@ -190,9 +196,12 @@ export class AiService {
     };
   }
 
-  async summarizeProject(projectId: string): Promise<ProjectSummaryResult> {
-    const project = await this.prisma.project.findUnique({
-      where: { id: projectId },
+  async summarizeProject(
+    projectId: string,
+    userId: string,
+  ): Promise<ProjectSummaryResult> {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, ownerId: userId },
       include: { tasks: true },
     });
     if (!project) {
