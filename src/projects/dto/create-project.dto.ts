@@ -1,9 +1,15 @@
-import { IsString, IsNotEmpty, IsOptional, IsEnum, IsDateString } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { ProjectStatus } from '../entities/project.entity.js';
 
 export class CreateProjectDto {
   @IsString()
-  @IsNotEmpty()
+  @IsNotEmpty({ message: 'Nama proyek wajib diisi.' })
   name: string;
 
   @IsString()
@@ -14,11 +20,11 @@ export class CreateProjectDto {
   @IsOptional()
   status?: ProjectStatus;
 
-  @IsDateString() 
+  @IsDateString()
   @IsOptional()
-  deadline?: string;
+  deadline?: string | null;
 
   @IsString()
-  @IsNotEmpty()
-  ownerId: string;
+  @IsOptional()
+  ownerId?: string;
 }

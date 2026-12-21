@@ -12,6 +12,9 @@ export class Project {
   status: ProjectStatus;
   deadline: Date | null;
   ownerId: string;
+  taskCount?: number;
+  completedTaskCount?: number;
+  progress?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }

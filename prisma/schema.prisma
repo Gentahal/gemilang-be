@@ -8,11 +8,44 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+enum UserRole {
+  ADMIN           @map("Admin")
+  PROJECT_MANAGER @map("Project Manager")
+  MEMBER          @map("Member")
+}
+
 enum ProjectStatus {
   PLANNING    @map("Planning")
   IN_PROGRESS @map("In Progress")
   ON_HOLD     @map("On Hold")
   COMPLETED   @map("Completed")
+}
+
+enum TaskStatus {
+  TODO        @map("To Do")
+  IN_PROGRESS @map("In Progress")
+  REVIEW      @map("Review")
+  DONE        @map("Done")
+}
+
+enum TaskPriority {
+  LOW    @map("Low")
+  MEDIUM @map("Medium")
+  HIGH   @map("High")
+  URGENT @map("Urgent")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(PROJECT_MANAGER)
+  title        String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
 }
 
 model Project {
@@ -25,5 +58,42 @@ model Project {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
+  tasks      Task[]
+  activities ActivityLog[]
+
   @@map("projects")
+}
+
+model Task {
+  id          String       @id @default(uuid())
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String
+  description String       @default("")
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  assignee    String       @default("")
+  dueDate     DateTime?
+  position    Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([projectId])
+  @@index([status])
+  @@map("tasks")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  actor     String   @default("Tim Gemilang")
+  action    String
+  target    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([projectId])
+  @@index([createdAt(sort: Desc)])
+  @@map("activity_logs")
 }
